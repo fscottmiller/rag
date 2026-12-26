@@ -288,8 +288,6 @@ class OpenAICompatibleEmbedder(BaseEmbedder):
         ]
 
     def _embed_batch(self, inputs: list[str]) -> list[list[float]]:
-        if not inputs:
-            return []
         payload: dict[str, Any] = {
             "model": self.model,
             "input": inputs,

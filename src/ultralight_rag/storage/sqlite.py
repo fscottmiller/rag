@@ -472,7 +472,7 @@ class SQLiteStore:
 
         while True:
             cursor = self.connection.execute(
-                """SELECT c.id, c.document_id, c.ordinal, c.text, c.metadata,
+                """SELECT c.id, c.document_id, c.text,
                           d.title, d.metadata AS document_metadata, v.distance
                    FROM vec_chunks v JOIN chunks c ON c.id = v.chunk_id
                    JOIN documents d ON d.id = c.document_id

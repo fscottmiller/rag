@@ -150,8 +150,18 @@ jobs:
       # scanning replaces that manual step, so it must gate merges the same way
       # tests and lint do -- a report-only job would have let this incident
       # through CI unnoticed, same as before.
+      #
+      # SUPPRESSION, NOT A FIX: GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940 (Pillow
+      # ImageMath integer divide/modulo of INT32_MIN by -1 raises a hardware
+      # divide exception). It affects every Pillow release up to and including
+      # 13.0.0, and none fixes it yet. The upstream fix (python-pillow/Pillow
+      # PR #10641, commit f1d7ae1) is merged but unreleased. Pillow is only a
+      # transitive dependency via fastembed; src/ never imports PIL or
+      # ImageMath, so this code cannot reach the crash. The ignore names only
+      # this one advisory ID; every other finding still fails the job.
+      # Remove when Pillow >13.0.0 is released and bump it.
       - name: Audit dependencies for known vulnerabilities
-        run: uvx pip-audit -r requirements-audit.txt
+        run: uvx pip-audit -r requirements-audit.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
   build-and-import:
     runs-on: ubuntu-latest
