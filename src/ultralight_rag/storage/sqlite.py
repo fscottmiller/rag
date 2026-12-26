@@ -362,8 +362,7 @@ class SQLiteStore:
             self._require_embedding_configuration(expected_embedding_identity)
             if embeddings:
                 self._ensure_vector_table(len(embeddings[0]))
-            if self._vector_dimension is None:
-                self._load_vector_dimension()
+            self._load_vector_dimension()
             if self._vector_dimension is not None:
                 self.connection.execute(
                     "DELETE FROM vec_chunks WHERE chunk_id IN "
@@ -427,8 +426,7 @@ class SQLiteStore:
             ):
                 raise DocumentNotFoundError(document_id)
             self._require_embedding_configuration(expected_embedding_identity)
-            if self._vector_dimension is None:
-                self._load_vector_dimension()
+            self._load_vector_dimension()
             if self._vector_dimension is not None:
                 self.connection.execute(
                     "DELETE FROM vec_chunks WHERE chunk_id IN "

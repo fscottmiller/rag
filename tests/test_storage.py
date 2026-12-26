@@ -209,6 +209,27 @@ def test_replace_and_delete_preserve_not_found_contract_for_empty_documents():
     store.close()
 
 
+def test_replace_and_delete_tolerate_vector_table_dropped_by_another_store(tmp_path):
+    database = tmp_path / "shared.sqlite3"
+    stale = SQLiteStore(str(database))
+    other = SQLiteStore(str(database))
+    stale.ensure_embedding_configuration("fastembed", "first", "first")
+    document = stale.create_document(
+        Document(title="First", content="text", metadata={}, chunks=["text"], embeddings=[[1.0]])
+    )
+    stale.delete_document(document["id"])
+    other.ensure_embedding_configuration("fastembed", "second", "second")
+    empty = Document(title="Empty", content="", metadata={}, chunks=[], embeddings=[])
+    other.create_document(empty, document_id="empty")
+
+    stale.replace_document("empty", empty)
+    stale.delete_document("empty")
+
+    assert other.list_documents() == []
+    stale.close()
+    other.close()
+
+
 def test_search_refreshes_vector_dimension_for_late_writer(tmp_path):
     database = tmp_path / "shared.sqlite3"
     reader = SQLiteStore(str(database))
