@@ -234,7 +234,9 @@ class SQLiteStore:
     @_synchronized
     def get_document(self, document_id: str) -> dict[str, Any]:
         row = self.connection.execute(
-            "SELECT * FROM documents WHERE id = ?", (document_id,)
+            """SELECT d.*, (SELECT COUNT(id) FROM chunks WHERE document_id = d.id) AS chunk_count
+               FROM documents d WHERE d.id = ?""",
+            (document_id,),
         ).fetchone()
         if row is None:
             raise DocumentNotFoundError(document_id)
@@ -260,18 +262,8 @@ class SQLiteStore:
             "metadata": self._decode_metadata(row["metadata"]),
             "created_at": row["created_at"],
             "updated_at": row["updated_at"],
-            "chunk_count": row["chunk_count"]
-            if "chunk_count" in row.keys()
-            else self._chunk_count(row["id"]),
+            "chunk_count": row["chunk_count"],
         }
-
-    def _chunk_count(self, document_id: str) -> int:
-        return self.connection.execute(
-            "SELECT COUNT(*) FROM chunks WHERE document_id = ?", (document_id,)
-        ).fetchone()[0]
-
-    def _chunk_count_all(self) -> int:
-        return self.connection.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
 
     @_synchronized
     def is_persistent(self) -> bool:
@@ -297,7 +289,7 @@ class SQLiteStore:
             ).fetchone()
             if existing is not None and tuple(existing) == (provider, model, fingerprint):
                 return
-            if self._chunk_count_all():
+            if self.connection.execute("SELECT 1 FROM chunks LIMIT 1").fetchone():
                 if existing is None:
                     raise ValueError(
                         "Index has no embedding configuration metadata; reindex the database "
@@ -341,6 +333,15 @@ class SQLiteStore:
         """Reject stale embedding identities before provider work begins."""
         self._require_embedding_configuration(expected)
 
+    def _ensure_document_exists(self, document_id: str) -> None:
+        if (
+            self.connection.execute(
+                "SELECT 1 FROM documents WHERE id = ?", (document_id,)
+            ).fetchone()
+            is None
+        ):
+            raise DocumentNotFoundError(document_id)
+
     @_synchronized
     def replace_document(
         self,
@@ -352,13 +353,7 @@ class SQLiteStore:
         embeddings = self._validate_embeddings(chunks, embeddings)
         with self.connection:
             self.connection.execute("BEGIN IMMEDIATE")
-            if (
-                self.connection.execute(
-                    "SELECT 1 FROM documents WHERE id = ?", (document_id,)
-                ).fetchone()
-                is None
-            ):
-                raise DocumentNotFoundError(document_id)
+            self._ensure_document_exists(document_id)
             self._require_embedding_configuration(expected_embedding_identity)
             if embeddings:
                 self._ensure_vector_table(len(embeddings[0]))
@@ -421,13 +416,7 @@ class SQLiteStore:
     ) -> None:
         with self.connection:
             self.connection.execute("BEGIN IMMEDIATE")
-            if (
-                self.connection.execute(
-                    "SELECT 1 FROM documents WHERE id = ?", (document_id,)
-                ).fetchone()
-                is None
-            ):
-                raise DocumentNotFoundError(document_id)
+            self._ensure_document_exists(document_id)
             self._require_embedding_configuration(expected_embedding_identity)
             ids = [
                 row[0]
