@@ -90,7 +90,7 @@ Available endpoints:
 
 ## Logging
 
-The library uses the standard `logging` module (`logging.getLogger(__name__)` per module) and never configures handlers, levels, or `logging.basicConfig` itself -- that is the embedding application's responsibility. At minimum it logs, server-side only: embedding-provider failures (with upstream detail, truncated to 500 bytes, at `WARNING`/`ERROR`); authorization denials in `trusted-proxy` mode, identified by principal and attempted action; document ingest/update/delete, identified by document id; and search, identified by `top_k` and result count (a search is not scoped to one document, so no id applies). It never logs the embedding API key, document content, or chunk text -- `Settings.embedding_api_key` is `repr=False` for the same reason.
+The library uses the standard `logging` module (`logging.getLogger(__name__)` per module) and never configures handlers, levels, or `logging.basicConfig` itself -- that is the embedding application's responsibility. At minimum it logs, server-side only: embedding-provider failures (with upstream detail, truncated to 500 bytes, at `WARNING`/`ERROR`); authorization denials in `trusted-proxy` mode, identified by principal and attempted action; cross-origin write rejections in every auth mode, identified by origin and attempted action (the origin is escaped before interpolation, since it is attacker-controlled); document ingest/update/delete, identified by document id; and search, identified by `top_k` and result count (a search is not scoped to one document, so no id applies). It never logs the embedding API key, document content, or chunk text -- `Settings.embedding_api_key` is `repr=False` for the same reason.
 
 ## MCP
 
@@ -193,6 +193,7 @@ GitHub Actions runs the following on every push and pull request, in parallel jo
 | --- | --- |
 | `test` | Tests + coverage gate, matrixed across Python 3.11, 3.12, 3.13. |
 | `lint` | `ruff check` and `ruff format --check`. |
+| `typecheck-mcp-server` | `mypy` against `src/ultralight_rag/mcp_server/`. |
 | `lockfile` | `uv lock --check` -- fails if `uv.lock` is out of sync with `pyproject.toml`. |
 | `dependency-audit` | `pip-audit` against the resolved dependency set -- fails on known CVEs in any dependency, direct or transitive. |
 | `build-and-import` | Builds the wheel, installs *that artifact* into a clean virtualenv, and imports it -- catches packaging mistakes that `uv sync`'s editable install would never see. |
