@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from ultralight_rag.api.main import BodySizeLimitMiddleware, create_app
 from ultralight_rag.config import Settings
 from ultralight_rag.service import RAGService
-from ultralight_rag.storage.sqlite import SQLiteStore
+from ultralight_rag.storage.sqlite import DocumentNotFoundError, SQLiteStore
 
 
 def test_rest_lifecycle(service):
@@ -502,3 +502,73 @@ def test_rest_runtime_error_returns_500():
 
     response = client.get("/documents")
     assert response.status_code == 500
+
+
+def test_rest_document_not_found_handling(service):
+    service.get_document = Mock(side_effect=DocumentNotFoundError("missing-id"))
+    service.update = Mock(side_effect=DocumentNotFoundError("missing-id"))
+    service.delete_document = Mock(side_effect=DocumentNotFoundError("missing-id"))
+
+    client = TestClient(create_app(service))
+
+    response_get = client.get("/documents/missing-id")
+    assert response_get.status_code == 404
+    assert response_get.json()["detail"] == "Document not found"
+
+    response_put = client.put("/documents/missing-id", json={"title": "test", "content": "test"})
+    assert response_put.status_code == 404
+    assert response_put.json()["detail"] == "Document not found"
+
+    response_delete = client.delete("/documents/missing-id")
+    assert response_delete.status_code == 404
+    assert response_delete.json()["detail"] == "Document not found"
+
+
+def test_rest_embedding_provider_errors():
+    mock_service = Mock(spec=RAGService)
+    mock_service.settings = Mock()
+    mock_service.settings.max_request_bytes = 1000000
+    mock_service.settings.max_document_bytes = 1000000
+    mock_service.settings.trusted_hosts = ["*"]
+    mock_service.settings.auth_mode = "none"
+
+    app = create_app(mock_service)
+    client = TestClient(app, raise_server_exceptions=False)
+
+    from ultralight_rag.pipeline.embeddings import (
+        EmbeddingProviderResponseError,
+        EmbeddingProviderUnavailableError,
+    )
+
+    # Ingest
+    mock_service.ingest.side_effect = EmbeddingProviderUnavailableError("unavailable")
+    response = client.post("/documents", json={"title": "T", "content": "C"})
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Embedding provider is currently unavailable"
+
+    mock_service.ingest.side_effect = EmbeddingProviderResponseError("bad response")
+    response = client.post("/documents", json={"title": "T", "content": "C"})
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Embedding provider returned an invalid response"
+
+    # Update
+    mock_service.update.side_effect = EmbeddingProviderUnavailableError("unavailable")
+    response = client.put("/documents/123", json={"title": "T", "content": "C"})
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Embedding provider is currently unavailable"
+
+    mock_service.update.side_effect = EmbeddingProviderResponseError("bad response")
+    response = client.put("/documents/123", json={"title": "T", "content": "C"})
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Embedding provider returned an invalid response"
+
+    # Search
+    mock_service.search.side_effect = EmbeddingProviderUnavailableError("unavailable")
+    response = client.post("/search", json={"query": "Q"})
+    assert response.status_code == 503
+    assert response.json()["detail"] == "Embedding provider is currently unavailable"
+
+    mock_service.search.side_effect = EmbeddingProviderResponseError("bad response")
+    response = client.post("/search", json={"query": "Q"})
+    assert response.status_code == 502
+    assert response.json()["detail"] == "Embedding provider returned an invalid response"
