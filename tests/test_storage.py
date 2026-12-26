@@ -520,3 +520,23 @@ def test_delete_document_cascades_to_chunks_table():
     )
     assert store.connection.execute("SELECT COUNT(*) FROM chunks").fetchone()[0] == 0
     store.close()
+
+
+def test_delete_tolerates_vector_table_dropped_by_another_store(tmp_path):
+    database = tmp_path / "shared.sqlite3"
+    stale = SQLiteStore(str(database))
+    other = SQLiteStore(str(database))
+    stale.ensure_embedding_configuration("fastembed", "first", "first")
+    document = stale.create_document(
+        Document(title="First", content="text", metadata={}, chunks=["text"], embeddings=[[1.0]])
+    )
+    stale.delete_document(document["id"])
+    other.ensure_embedding_configuration("fastembed", "second", "second")
+    empty = Document(title="Empty", content="", metadata={}, chunks=[], embeddings=[])
+    other.create_document(empty, document_id="empty")
+
+    stale.delete_document("empty")
+
+    assert other.list_documents() == []
+    stale.close()
+    other.close()
