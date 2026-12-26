@@ -120,7 +120,7 @@ select = ["E", "F", "I", "B", "S", "ASYNC", "UP"]
 
 [tool.mypy]
 # Scoped narrowly to mcp_server/: locks in the honest CallToolResult return
-# types this module relies on (see server.py's SearchResult/DocumentResult/
+# types this module relies on (see server.py's SearchResult/DocumentListResult/DocumentResult/
 # DeleteResult aliases). Not repo-wide -- pipeline/ and storage/ have
 # pre-existing, unrelated errors (an untyped sqlite_vec import, int(Any |
 # None) in chunking.py, a non-iterable `object` in embeddings.py, and a
