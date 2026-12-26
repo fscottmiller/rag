@@ -149,6 +149,38 @@ class SQLiteStore:
             raise ValueError("Embeddings must contain only finite numbers")
         return [float(value) for value in vector]
 
+    def _insert_chunks(
+        self, document_id: str, chunks: list[str], embeddings: list[list[float]]
+    ) -> None:
+        if not chunks:
+            return
+
+        chunk_data = [(document_id, ordinal, text, "{}") for ordinal, text in enumerate(chunks)]
+        self.connection.executemany(
+            "INSERT INTO chunks (document_id,ordinal,text,metadata) VALUES (?,?,?,?)",
+            chunk_data,
+        )
+
+        chunk_ids = [
+            row[0]
+            for row in self.connection.execute(
+                "SELECT id FROM chunks WHERE document_id = ? ORDER BY ordinal",
+                (document_id,),
+            )
+        ]
+
+        # strict=True documents (and enforces) an invariant already guaranteed by
+        # _validate_embeddings above, which raises ValueError on a length mismatch
+        # before this block ever runs.
+        vec_data = [
+            (chunk_id, sqlite_vec.serialize_float32(vector))
+            for chunk_id, vector in zip(chunk_ids, embeddings, strict=True)
+        ]
+        self.connection.executemany(
+            "INSERT INTO vec_chunks (chunk_id, embedding) VALUES (?,?)",
+            vec_data,
+        )
+
     @classmethod
     def _validate_embeddings(
         cls, chunks: list[str], embeddings: list[list[float]]
@@ -190,34 +222,7 @@ class SQLiteStore:
                     now,
                 ),
             )
-            if chunks:
-                chunk_data = [
-                    (document_id, ordinal, text, "{}") for ordinal, text in enumerate(chunks)
-                ]
-                self.connection.executemany(
-                    "INSERT INTO chunks (document_id,ordinal,text,metadata) VALUES (?,?,?,?)",
-                    chunk_data,
-                )
-
-                chunk_ids = [
-                    row[0]
-                    for row in self.connection.execute(
-                        "SELECT id FROM chunks WHERE document_id = ? ORDER BY ordinal",
-                        (document_id,),
-                    )
-                ]
-
-                # strict=True documents (and enforces) an invariant already guaranteed by
-                # _validate_embeddings above, which raises ValueError on a length mismatch
-                # before this block ever runs.
-                vec_data = [
-                    (chunk_id, sqlite_vec.serialize_float32(vector))
-                    for chunk_id, vector in zip(chunk_ids, embeddings, strict=True)
-                ]
-                self.connection.executemany(
-                    "INSERT INTO vec_chunks (chunk_id, embedding) VALUES (?,?)",
-                    vec_data,
-                )
+            self._insert_chunks(document_id, chunks, embeddings)
         return self.get_document(document_id)
 
     @_synchronized
@@ -277,9 +282,6 @@ class SQLiteStore:
             "chunk_count": chunk_count,
         }
 
-    def _chunk_count_all(self) -> int:
-        return self.connection.execute("SELECT COUNT(*) FROM chunks").fetchone()[0]
-
     @_synchronized
     def is_persistent(self) -> bool:
         return bool(
@@ -304,7 +306,7 @@ class SQLiteStore:
             ).fetchone()
             if existing is not None and tuple(existing) == (provider, model, fingerprint):
                 return
-            if self._chunk_count_all():
+            if self.connection.execute("SELECT 1 FROM chunks LIMIT 1").fetchone():
                 if existing is None:
                     raise ValueError(
                         "Index has no embedding configuration metadata; reindex the database "
@@ -348,6 +350,15 @@ class SQLiteStore:
         """Reject stale embedding identities before provider work begins."""
         self._require_embedding_configuration(expected)
 
+    def _ensure_document_exists(self, document_id: str) -> None:
+        if (
+            self.connection.execute(
+                "SELECT 1 FROM documents WHERE id = ?", (document_id,)
+            ).fetchone()
+            is None
+        ):
+            raise DocumentNotFoundError(document_id)
+
     @_synchronized
     def replace_document(
         self,
@@ -359,13 +370,7 @@ class SQLiteStore:
         embeddings = self._validate_embeddings(chunks, embeddings)
         with self.connection:
             self.connection.execute("BEGIN IMMEDIATE")
-            if (
-                self.connection.execute(
-                    "SELECT 1 FROM documents WHERE id = ?", (document_id,)
-                ).fetchone()
-                is None
-            ):
-                raise DocumentNotFoundError(document_id)
+            self._ensure_document_exists(document_id)
             self._require_embedding_configuration(expected_embedding_identity)
             if embeddings:
                 self._ensure_vector_table(len(embeddings[0]))
@@ -390,34 +395,7 @@ class SQLiteStore:
                     document_id,
                 ),
             )
-            if chunks:
-                chunk_data = [
-                    (document_id, ordinal, text, "{}") for ordinal, text in enumerate(chunks)
-                ]
-                self.connection.executemany(
-                    "INSERT INTO chunks (document_id,ordinal,text,metadata) VALUES (?,?,?,?)",
-                    chunk_data,
-                )
-
-                chunk_ids = [
-                    row[0]
-                    for row in self.connection.execute(
-                        "SELECT id FROM chunks WHERE document_id = ? ORDER BY ordinal",
-                        (document_id,),
-                    )
-                ]
-
-                # strict=True documents (and enforces) an invariant already guaranteed by
-                # _validate_embeddings above, which raises ValueError on a length mismatch
-                # before this block ever runs.
-                vec_data = [
-                    (chunk_id, sqlite_vec.serialize_float32(vector))
-                    for chunk_id, vector in zip(chunk_ids, embeddings, strict=True)
-                ]
-                self.connection.executemany(
-                    "INSERT INTO vec_chunks (chunk_id,embedding) VALUES (?,?)",
-                    vec_data,
-                )
+            self._insert_chunks(document_id, chunks, embeddings)
         return self.get_document(document_id)
 
     @_synchronized
@@ -428,13 +406,7 @@ class SQLiteStore:
     ) -> None:
         with self.connection:
             self.connection.execute("BEGIN IMMEDIATE")
-            if (
-                self.connection.execute(
-                    "SELECT 1 FROM documents WHERE id = ?", (document_id,)
-                ).fetchone()
-                is None
-            ):
-                raise DocumentNotFoundError(document_id)
+            self._ensure_document_exists(document_id)
             self._require_embedding_configuration(expected_embedding_identity)
             ids = [
                 row[0]
