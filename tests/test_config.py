@@ -188,3 +188,32 @@ def test_unknown_provider_falls_back_without_raising():
     # stay constructible long enough to reach that error.
     settings = Settings(embedding_provider="not-a-real-provider")
     assert settings.embedding_model == "all-MiniLM-L6-v2"
+
+
+@pytest.mark.parametrize("blank", ["", "   "])
+@pytest.mark.parametrize(
+    ("provider", "variable"),
+    [
+        ("openai-compatible", "RAG_EMBEDDING_URL"),
+        ("openai", "RAG_EMBEDDING_URL"),
+        ("ollama", "RAG_EMBEDDING_URL"),
+        ("openai-compatible", "RAG_EMBEDDING_MODEL"),
+        ("ollama", "RAG_EMBEDDING_MODEL"),
+        ("fastembed", "RAG_EMBEDDING_MODEL"),
+        ("sentence-transformers", "RAG_EMBEDDING_MODEL"),
+    ],
+)
+def test_from_env_rejects_explicitly_blank_model_or_url(monkeypatch, provider, variable, blank):
+    monkeypatch.setenv("RAG_EMBEDDING_PROVIDER", provider)
+    monkeypatch.setenv(variable, blank)
+
+    with pytest.raises(ValueError, match=variable):
+        Settings.from_env()
+
+
+@pytest.mark.parametrize("provider", ["fastembed", "sentence-transformers"])
+def test_from_env_ignores_blank_url_for_local_providers(monkeypatch, provider):
+    monkeypatch.setenv("RAG_EMBEDDING_PROVIDER", provider)
+    monkeypatch.setenv("RAG_EMBEDDING_URL", "")
+
+    assert Settings.from_env().embedding_provider == provider

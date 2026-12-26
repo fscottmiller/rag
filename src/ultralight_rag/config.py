@@ -130,14 +130,23 @@ class Settings:
                 else ""
             )
 
+        # __post_init__ reads an empty value as unset, so reject explicit blanks here.
+        model = os.getenv("RAG_EMBEDDING_MODEL")
+        if model is not None and not model.strip():
+            raise ValueError("RAG_EMBEDDING_MODEL must not be empty")
+        url = os.getenv("RAG_EMBEDDING_URL")
+        if url is not None and not url.strip():
+            if canonical_provider(provider) in ("openai-compatible", "ollama"):
+                raise ValueError("RAG_EMBEDDING_URL must not be empty")
+
         # Model and URL are left empty when unset so __post_init__ resolves
         # them from the provider, keeping one source of truth for both
         # construction paths.
         return cls(
             database_path=os.getenv("RAG_DATABASE_PATH", ":memory:"),
             embedding_provider=provider,
-            embedding_model=os.getenv("RAG_EMBEDDING_MODEL", ""),
-            embedding_url=os.getenv("RAG_EMBEDDING_URL", ""),
+            embedding_model=model or "",
+            embedding_url=url or "",
             embedding_api_key=api_key,
             embedding_timeout=float(os.getenv("RAG_EMBEDDING_TIMEOUT", "60")),
             embedding_dimensions=(
