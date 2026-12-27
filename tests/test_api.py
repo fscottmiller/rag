@@ -516,6 +516,37 @@ def test_trusted_proxy_roles_control_document_mutations(service):
     assert client.delete(f"/documents/{document_id}", headers=admin_headers).status_code == 204
 
 
+@pytest.mark.parametrize(
+    "headers",
+    [
+        [
+            ("X-Auth-Request-User", "reader@example.test"),
+            ("X-Auth-Request-Role", "admin"),
+            ("X-Auth-Request-Role", "reader"),
+        ],
+        [
+            ("X-Auth-Request-User", "admin@example.test"),
+            ("X-Auth-Request-User", "reader@example.test"),
+            ("X-Auth-Request-Role", "reader"),
+        ],
+    ],
+    ids=["duplicate-role", "duplicate-user"],
+)
+def test_trusted_proxy_rejects_duplicate_identity_headers(service, headers):
+    protected_service = RAGService(
+        service.store,
+        service.embedder,
+        service.chunker,
+        app_settings(auth_mode="trusted-proxy", proxy_user_header="X-Auth-Request-User"),
+    )
+    client = TestClient(create_app(protected_service))
+
+    response = client.get("/documents", headers=headers)
+
+    assert response.status_code == 401
+    assert response.json()["detail"] == "Duplicate trusted proxy identity header"
+
+
 def test_rest_runtime_error_returns_500():
     mock_service = Mock(spec=RAGService)
     mock_service.settings = Mock()

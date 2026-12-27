@@ -60,10 +60,10 @@ class Authorizer:
             return Principal(user=user, role="admin")
         if role == self.reader_role and action == "read":
             return Principal(user=user, role="reader")
-        # user and role come straight from HTTP headers (see _header(), which only
-        # strips whitespace) with no trust boundary in between, so an attacker fully
-        # controls their content. We explicitly escape all control characters instead
-        # of relying on %r to prevent log forging and downstream parser exploitation.
+        # user and role come straight from HTTP headers with no trust boundary in
+        # between, so an attacker fully controls their content. We explicitly escape
+        # all control characters instead of relying on %r to prevent log forging and
+        # downstream parser exploitation.
         # action is an internal literal ("read"/"write"), not attacker data, so %s is
         # fine for it.
         safe_user = self._escape(user)
@@ -80,7 +80,12 @@ class Authorizer:
 
     @staticmethod
     def _header(headers: Mapping[str, str], name: str) -> str:
+        name = name.lower()
+        found = None
         for key, value in headers.items():
-            if key.lower() == name.lower():
-                return value.strip()
-        return ""
+            if key.lower() == name:
+                if found is not None:
+                    logger.warning("Authorization denied: duplicate trusted proxy identity header")
+                    raise AuthenticationError("Duplicate trusted proxy identity header")
+                found = value
+        return found.strip() if found is not None else ""
