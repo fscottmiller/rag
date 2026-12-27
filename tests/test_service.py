@@ -74,6 +74,8 @@ def test_invalid_content_query_and_top_k(service):
         service.search("query", top_k=0)
     with pytest.raises(ValueError, match="between 1 and 100"):
         service.search("query", top_k=101)
+    with pytest.raises(ValueError, match="at most 4096 characters"):
+        service.search("x" * 4097)
 
 
 def test_update_checks_document_existence_before_embedding(service):

@@ -74,6 +74,8 @@ curl -X POST http://127.0.0.1:8001/search \
   -d '{"query":"useful context","top_k":5}'
 ```
 
+Both `POST /search` and the MCP `rag_search` tool require a non-blank query of at most 4,096 characters and an integer `top_k` from 1 to 100 (default 5).
+
 Each result's `score` is `1.0 - cosine_distance`, so it ranges from **-1.0 to 1.0**, not 0 to 1: 1.0 for an identical vector, 0.0 for orthogonal vectors, and -1.0 for opposed vectors.
 
 Available endpoints:

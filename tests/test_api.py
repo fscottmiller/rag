@@ -416,6 +416,13 @@ def test_rest_not_found_and_validation_errors(service):
     assert client.post("/search", json={"query": " "}).status_code == 400
 
 
+@pytest.mark.parametrize(("length", "status"), [(0, 422), (4096, 200), (4097, 422)])
+def test_rest_search_query_length(service, length, status):
+    client = TestClient(create_app(service))
+    response = client.post("/search", json={"query": "x" * length, "top_k": 100})
+    assert response.status_code == status
+
+
 def test_rest_rejects_per_document_index_options(service):
     client = TestClient(create_app(service))
     response = client.post(

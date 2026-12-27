@@ -17,6 +17,8 @@ from .storage.sqlite import Document, DocumentNotFoundError, SQLiteStore
 
 logger = logging.getLogger(__name__)
 
+MAX_QUERY_LENGTH = 4096
+
 
 class DocumentTooLargeError(ValueError):
     """The request contains more document content than configured."""
@@ -155,6 +157,8 @@ class RAGService:
     def search(
         self, query: str, top_k: int = 5, filter_metadata: dict[str, Any] | None = None
     ) -> list[dict[str, Any]]:
+        if len(query) > MAX_QUERY_LENGTH:
+            raise ValueError(f"query must be at most {MAX_QUERY_LENGTH} characters")
         if not query.strip():
             raise ValueError("query must contain at least one non-whitespace character")
         if isinstance(top_k, bool) or not isinstance(top_k, int) or not 1 <= top_k <= 100:
