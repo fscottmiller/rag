@@ -13,7 +13,7 @@ from pydantic import Field
 
 from ..auth import AuthenticationError, AuthorizationError, Authorizer
 from ..pipeline.embeddings import EmbeddingProviderError, EmbeddingProviderUnavailableError
-from ..service import RAGService
+from ..service import MAX_QUERY_LENGTH, RAGService
 from ..storage.sqlite import DocumentNotFoundError
 
 _ALLOWED_TRANSPORTS = {"stdio", "streamable-http"}
@@ -152,8 +152,8 @@ def create_mcp(
 
     @server.tool()
     async def rag_search(
-        query: str,
-        top_k: Annotated[int, Field(ge=1, le=100)] = 5,
+        query: Annotated[str, Field(min_length=1, max_length=MAX_QUERY_LENGTH)],
+        top_k: Annotated[int, Field(ge=1, le=100, strict=True)] = 5,
         filter_metadata: dict[str, Any] | None = None,
         *,
         ctx: Context,

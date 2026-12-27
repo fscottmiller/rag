@@ -195,6 +195,24 @@ async def test_mcp_search_top_k_advertises_the_same_bounds_as_rest(service):
 
 
 @pytest.mark.asyncio
+async def test_mcp_search_accepts_maximum_query_and_top_k(service):
+    server = create_mcp(service)
+    _, results = await server.call_tool("rag_search", {"query": "x" * 4096, "top_k": 100})
+    assert results["result"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("query", "top_k", "field"),
+    [("", 5, "query"), ("x" * 4097, 5, "query"), ("x", True, "top_k"), ("x", 101, "top_k")],
+)
+async def test_mcp_search_rejects_invalid_inputs(service, query, top_k, field):
+    server = create_mcp(service)
+    with pytest.raises(ToolError, match=field):
+        await server.call_tool("rag_search", {"query": query, "top_k": top_k})
+
+
+@pytest.mark.asyncio
 async def test_mcp_output_schemas_are_unaffected_by_the_call_tool_result_annotation(service):
     """rag_search/list_documents/get_document/upload_document/delete_document are
     all annotated `Annotated[CallToolResult, RealReturnType]` (see server.py) so
