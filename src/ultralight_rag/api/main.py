@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -299,13 +300,15 @@ async def _read_document_request(request: Request) -> dict[str, Any]:
 
 
 _default_app: FastAPI | None = None
+_app_lock = threading.Lock()
 
 
 def get_app() -> FastAPI:
     global _default_app
-    if _default_app is None:
-        _default_app = create_app()
-    return _default_app
+    with _app_lock:
+        if _default_app is None:
+            _default_app = create_app()
+        return _default_app
 
 
 def __getattr__(name: str) -> Any:

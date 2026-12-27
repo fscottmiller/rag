@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Any
@@ -87,13 +88,15 @@ def create_combined_app(service: RAGService | None = None) -> FastAPI:
 # `uvicorn ultralight_rag.combined:app` (and anything else naming `.app`)
 # triggers.
 _default_app: FastAPI | None = None
+_app_lock = threading.Lock()
 
 
 def get_app() -> FastAPI:
     global _default_app
-    if _default_app is None:
-        _default_app = create_combined_app()
-    return _default_app
+    with _app_lock:
+        if _default_app is None:
+            _default_app = create_combined_app()
+        return _default_app
 
 
 def __getattr__(name: str) -> Any:

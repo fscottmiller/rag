@@ -30,6 +30,22 @@ def _synchronized(method: Callable[..., T]) -> Callable[..., T]:
     return wrapper
 
 
+def _metadata_values_equal(left: Any, right: Any) -> bool:
+    if isinstance(left, bool) or isinstance(right, bool):
+        return isinstance(left, bool) and isinstance(right, bool) and left is right
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(
+            _metadata_values_equal(value, right[key]) for key, value in left.items()
+        )
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(
+            _metadata_values_equal(a, b) for a, b in zip(left, right, strict=True)
+        )
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return isinstance(left, int) == isinstance(right, int) and left == right
+    return left == right
+
+
 class DocumentNotFoundError(KeyError):
     """Raised when a document id is not present in the index."""
 
@@ -351,12 +367,7 @@ class SQLiteStore:
         self._require_embedding_configuration(expected)
 
     def _ensure_document_exists(self, document_id: str) -> None:
-        if (
-            self.connection.execute(
-                "SELECT 1 FROM documents WHERE id = ?", (document_id,)
-            ).fetchone()
-            is None
-        ):
+        if not self.document_exists(document_id):
             raise DocumentNotFoundError(document_id)
 
     @_synchronized
@@ -462,7 +473,7 @@ class SQLiteStore:
 
                 metadata = self._decode_metadata(row["document_metadata"])
                 if filter_metadata and any(
-                    key not in metadata or metadata[key] != value
+                    key not in metadata or not _metadata_values_equal(metadata[key], value)
                     for key, value in filter_metadata.items()
                 ):
                     continue

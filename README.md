@@ -156,8 +156,8 @@ These variables define the configuration of the current index, not per-document 
 | --- | --- | --- |
 | `RAG_DATABASE_PATH` | `:memory:` | Use a SQLite file instead of memory. |
 | `RAG_EMBEDDING_PROVIDER` | `fastembed`, or `openai-compatible` when an API key is set | Select `fastembed`, `sentence-transformers`, `openai-compatible`, or `ollama`. |
-| `RAG_EMBEDDING_MODEL` | provider-dependent | FastEmbed defaults to `BAAI/bge-small-en-v1.5`; Ollama defaults to `nomic-embed-text`. |
-| `RAG_EMBEDDING_URL` | provider-dependent | External OpenAI-compatible endpoint; it must use HTTPS. Ollama defaults to `http://localhost:11434/v1/embeddings` and may use HTTP; non-HTTP schemes are rejected. |
+| `RAG_EMBEDDING_MODEL` | provider-dependent | FastEmbed: `BAAI/bge-small-en-v1.5`; sentence-transformers: `all-MiniLM-L6-v2`; OpenAI-compatible: `text-embedding-3-small`; Ollama: `nomic-embed-text`. |
+| `RAG_EMBEDDING_URL` | provider-dependent | Full embeddings endpoint (`embedding_url` in Python). OpenAI-compatible defaults to `https://api.openai.com/v1/embeddings` and requires HTTPS. Ollama defaults to `http://localhost:11434/v1/embeddings` and accepts HTTP or HTTPS. Local providers (FastEmbed and sentence-transformers) do not use this URL. |
 | `RAG_EMBEDDING_API_KEY` | `OPENAI_API_KEY` fallback for OpenAI-compatible providers | Required for external OpenAI-compatible providers; optional for Ollama. Ollama never reads `OPENAI_API_KEY`. |
 | `RAG_EMBEDDING_TIMEOUT` | `60` | Embedding request timeout in seconds. |
 | `RAG_EMBEDDING_DIMENSIONS` | unset | Optional output dimension sent to compatible providers. |
@@ -177,6 +177,10 @@ These variables define the configuration of the current index, not per-document 
 | `RAG_PROXY_ROLE_HEADER` | `X-Auth-Request-Role` | Trusted proxy header containing `admin` or `reader`. |
 | `RAG_PROXY_ADMIN_ROLE` | `admin` | Value in the role header that grants full access. |
 | `RAG_PROXY_READER_ROLE` | `reader` | Value in the role header that grants read/search access. |
+
+Leave `RAG_EMBEDDING_MODEL` and `RAG_EMBEDDING_URL` unset to use provider defaults.
+An explicitly empty or whitespace-only model is rejected for all providers; a blank URL
+is rejected for OpenAI-compatible providers and Ollama, but is allowed for local providers.
 
 Run the automated tests with coverage enforcement:
 
