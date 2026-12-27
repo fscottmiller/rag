@@ -1,4 +1,6 @@
 import sqlite3
+from collections import OrderedDict
+from enum import IntEnum
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -407,6 +409,35 @@ def test_metadata_filter_distinguishes_bool_int_and_float(values, wrap):
         for value, document in zip(values, documents, strict=True):
             results = store.search([1.0, 0.0], len(documents), {"flag": wrap(value)})
             assert [item["document_id"] for item in results] == [document["id"]]
+
+
+def test_metadata_filter_matches_json_type_subclasses():
+    class Flag(IntEnum):
+        ENABLED = 1
+
+    class Values(list):
+        pass
+
+    with SQLiteStore() as store:
+        documents = [
+            store.create_document(
+                Document(
+                    title=str(value),
+                    content="text",
+                    metadata={"flag": value, "details": {"values": [value], "label": "flag"}},
+                    chunks=["text"],
+                    embeddings=[[1.0, 0.0]],
+                )
+            )
+            for value in (1, True, 1.0)
+        ]
+
+        for metadata in (
+            {"flag": Flag(1)},
+            {"details": OrderedDict([("label", "flag"), ("values", Values([Flag(1)]))])},
+        ):
+            results = store.search([1.0, 0.0], len(documents), metadata)
+            assert [item["document_id"] for item in results] == [documents[0]["id"]]
 
 
 @pytest.mark.parametrize("value", [{"other": [1]}, {"nested": []}, {"nested": [2]}])

@@ -31,16 +31,18 @@ def _synchronized(method: Callable[..., T]) -> Callable[..., T]:
 
 
 def _metadata_values_equal(left: Any, right: Any) -> bool:
-    if type(left) is not type(right):
-        return False
-    if isinstance(left, dict):
+    if isinstance(left, bool) or isinstance(right, bool):
+        return isinstance(left, bool) and isinstance(right, bool) and left is right
+    if isinstance(left, dict) and isinstance(right, dict):
         return left.keys() == right.keys() and all(
             _metadata_values_equal(value, right[key]) for key, value in left.items()
         )
-    if isinstance(left, list):
+    if isinstance(left, list) and isinstance(right, list):
         return len(left) == len(right) and all(
             _metadata_values_equal(a, b) for a, b in zip(left, right, strict=True)
         )
+    if isinstance(left, (int, float)) and isinstance(right, (int, float)):
+        return isinstance(left, int) == isinstance(right, int) and left == right
     return left == right
 
 
