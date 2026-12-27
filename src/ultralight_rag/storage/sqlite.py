@@ -126,7 +126,7 @@ class SQLiteStore:
         self._load_vector_dimension()
         if self._vector_dimension == dimension:
             return
-        if self._vector_dimension is not None and self._vector_dimension != dimension:
+        if self._vector_dimension is not None:
             raise ValueError("All embeddings in one index must have the same dimension")
         self.connection.execute(
             "CREATE VIRTUAL TABLE IF NOT EXISTS vec_chunks "
@@ -370,6 +370,18 @@ class SQLiteStore:
         if not self.document_exists(document_id):
             raise DocumentNotFoundError(document_id)
 
+    def _delete_vectors(self, document_id: str) -> None:
+        ids = [
+            row[0]
+            for row in self.connection.execute(
+                "SELECT id FROM chunks WHERE document_id = ?", (document_id,)
+            )
+        ]
+        if ids:
+            self.connection.executemany(
+                "DELETE FROM vec_chunks WHERE chunk_id = ?", [(item,) for item in ids]
+            )
+
     @_synchronized
     def replace_document(
         self,
@@ -385,16 +397,7 @@ class SQLiteStore:
             self._require_embedding_configuration(expected_embedding_identity)
             if embeddings:
                 self._ensure_vector_table(len(embeddings[0]))
-            old_ids = [
-                row[0]
-                for row in self.connection.execute(
-                    "SELECT id FROM chunks WHERE document_id = ?", (document_id,)
-                )
-            ]
-            if old_ids:
-                self.connection.executemany(
-                    "DELETE FROM vec_chunks WHERE chunk_id = ?", [(item,) for item in old_ids]
-                )
+            self._delete_vectors(document_id)
             self.connection.execute("DELETE FROM chunks WHERE document_id = ?", (document_id,))
             self.connection.execute(
                 "UPDATE documents SET title=?, content=?, metadata=?, updated_at=? WHERE id=?",
@@ -419,16 +422,7 @@ class SQLiteStore:
             self.connection.execute("BEGIN IMMEDIATE")
             self._ensure_document_exists(document_id)
             self._require_embedding_configuration(expected_embedding_identity)
-            ids = [
-                row[0]
-                for row in self.connection.execute(
-                    "SELECT id FROM chunks WHERE document_id = ?", (document_id,)
-                )
-            ]
-            if ids:
-                self.connection.executemany(
-                    "DELETE FROM vec_chunks WHERE chunk_id = ?", [(item,) for item in ids]
-                )
+            self._delete_vectors(document_id)
             self.connection.execute("DELETE FROM documents WHERE id = ?", (document_id,))
 
     @_synchronized
