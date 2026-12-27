@@ -381,6 +381,50 @@ def test_metadata_filter_distinguishes_missing_and_null_values():
     store.close()
 
 
+@pytest.mark.parametrize("values", [(True, 1, 1.0), (False, 0, 0.0)])
+@pytest.mark.parametrize(
+    "wrap",
+    [
+        pytest.param(lambda value: value, id="scalar"),
+        pytest.param(lambda value: {"nested": [value]}, id="nested"),
+    ],
+)
+def test_metadata_filter_distinguishes_bool_int_and_float(values, wrap):
+    with SQLiteStore() as store:
+        documents = [
+            store.create_document(
+                Document(
+                    title=str(value),
+                    content="text",
+                    metadata={"flag": wrap(value)},
+                    chunks=["text"],
+                    embeddings=[[1.0, 0.0]],
+                )
+            )
+            for value in values
+        ]
+
+        for value, document in zip(values, documents, strict=True):
+            results = store.search([1.0, 0.0], len(documents), {"flag": wrap(value)})
+            assert [item["document_id"] for item in results] == [document["id"]]
+
+
+@pytest.mark.parametrize("value", [{"other": [1]}, {"nested": []}, {"nested": [2]}])
+def test_metadata_filter_requires_exact_nested_values(value):
+    with SQLiteStore() as store:
+        store.create_document(
+            Document(
+                title="Nested",
+                content="text",
+                metadata={"flag": {"nested": [1]}},
+                chunks=["text"],
+                embeddings=[[1.0, 0.0]],
+            )
+        )
+
+        assert store.search([1.0, 0.0], 1, {"flag": value}) == []
+
+
 def test_search_rejects_wrong_embedding_dimension_and_empty_index_filter():
     store = SQLiteStore()
     created = store.create_document(

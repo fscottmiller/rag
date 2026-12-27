@@ -1,9 +1,15 @@
 import sqlite3
 import subprocess
 import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
+from importlib import import_module
+from unittest.mock import Mock
 
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from mcp.server.fastmcp.exceptions import ToolError
 
@@ -81,6 +87,52 @@ def test_combined_app_attribute_lazily_realizes_the_singleton():
         assert combined.app is combined._default_app
     finally:
         combined._default_app = None
+
+
+@pytest.mark.parametrize(
+    ("module_name", "factory_name"),
+    [("ultralight_rag.api.main", "create_app"), ("ultralight_rag.combined", "create_combined_app")],
+)
+def test_get_app_initializes_once_under_concurrency(monkeypatch, module_name, factory_name):
+    module = import_module(module_name)
+    start = threading.Barrier(2)
+
+    def create():
+        time.sleep(0.01)
+        return FastAPI()
+
+    factory = Mock(side_effect=create)
+    monkeypatch.setattr(module, "_default_app", None)
+    monkeypatch.setattr(module, factory_name, factory)
+
+    def get_app():
+        start.wait(timeout=5)
+        return module.get_app()
+
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        first = executor.submit(get_app)
+        second = executor.submit(get_app)
+        assert first.result(timeout=5) is second.result(timeout=5)
+
+    factory.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    ("module_name", "factory_name"),
+    [("ultralight_rag.api.main", "create_app"), ("ultralight_rag.combined", "create_combined_app")],
+)
+def test_get_app_can_retry_after_initialization_error(monkeypatch, module_name, factory_name):
+    module = import_module(module_name)
+    app = FastAPI()
+    monkeypatch.setattr(module, "_default_app", None)
+    monkeypatch.setattr(
+        module, factory_name, Mock(side_effect=[ValueError("invalid settings"), app])
+    )
+
+    with pytest.raises(ValueError, match="invalid settings"):
+        module.get_app()
+
+    assert module.get_app() is app
 
 
 def test_combined_getattr_rejects_unknown_names():
