@@ -16,6 +16,7 @@ from starlette.responses import PlainTextResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from .api.main import _same_origin, create_app
+from .apm import initialize_apm
 from .mcp_server.server import create_mcp
 from .service import RAGService
 
@@ -95,6 +96,7 @@ def get_app() -> FastAPI:
     global _default_app
     with _app_lock:
         if _default_app is None:
+            initialize_apm()
             _default_app = create_combined_app()
         return _default_app
 

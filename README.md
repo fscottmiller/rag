@@ -94,6 +94,25 @@ Available endpoints:
 
 The library uses the standard `logging` module (`logging.getLogger(__name__)` per module) and never configures handlers, levels, or `logging.basicConfig` itself -- that is the embedding application's responsibility. At minimum it logs, server-side only: embedding-provider failures (with upstream detail, truncated to 500 bytes, at `WARNING`/`ERROR`); authorization denials in `trusted-proxy` mode, identified by principal and attempted action; cross-origin write rejections in every auth mode, identified by origin and attempted action (the origin is escaped before interpolation, since it is attacker-controlled); document ingest/update/delete, identified by document id; and search, identified by `top_k` and result count (a search is not scoped to one document, so no id applies). It never logs the embedding API key, document content, or chunk text -- `Settings.embedding_api_key` is `repr=False` for the same reason.
 
+### Optional New Relic APM
+
+Set `NEW_RELIC_LICENSE_KEY` to your New Relic ingest license key via your secret
+manager, then start the app normally. Optionally set `NEW_RELIC_APP_NAME` to
+identify this deployment (default: `rag`). No launcher or external agent
+configuration is needed. Omit the key or leave it blank to disable APM: the
+service will not import the agent or contact New Relic.
+
+APM covers REST and streamable HTTP MCP, not standalone MCP over stdio. Log
+forwarding and Infinite Tracing are disabled. Distributed tracing remains enabled,
+with per-agent event harvest limits of 200 transaction events, 200 spans, and 100
+custom events. SQL literals are obfuscated; request and response headers, request
+parameters and bodies, and exception messages are not sent.
+
+These limits reduce ingest but are not a monthly byte quota. Keep New Relic
+server-side configuration off for this app so it doesn't override the local
+settings. Monitor account-wide ingest across all deployments against the shared
+100 GB/month free tier, and unset the key and restart this app if needed.
+
 ## MCP
 
 The combined entry point serves REST and streamable HTTP MCP from one process and one `RAGService`:

@@ -15,6 +15,7 @@ from starlette.datastructures import UploadFile
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 from starlette.types import Lifespan
 
+from ..apm import initialize_apm
 from ..auth import AuthenticationError, AuthorizationError, Authorizer
 from ..pipeline.embeddings import EmbeddingProviderResponseError, EmbeddingProviderUnavailableError
 from ..service import DocumentTooLargeError, RAGService
@@ -307,6 +308,7 @@ def get_app() -> FastAPI:
     global _default_app
     with _app_lock:
         if _default_app is None:
+            initialize_apm()
             _default_app = create_app()
         return _default_app
 
