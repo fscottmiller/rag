@@ -105,12 +105,13 @@ service will not import the agent or contact New Relic.
 APM covers REST and streamable HTTP MCP, not standalone MCP over stdio. Log
 forwarding and Infinite Tracing are disabled. Distributed tracing remains enabled,
 with per-agent event harvest limits of 200 transaction events, 200 spans, and 100
-custom events. SQL literals are obfuscated; request and response headers, request
-parameters and bodies, and exception messages are not sent.
+custom events. SQL literals are obfuscated and slow SQL samples are disabled.
+Request and response headers, request parameters and bodies, URL attributes, and
+exception messages are excluded.
 
-These limits reduce ingest but are not a monthly byte quota. Keep New Relic
-server-side configuration off for this app so it doesn't override the local
-settings. Monitor account-wide ingest across all deployments against the shared
+These limits reduce ingest but are not a monthly byte quota. The local privacy
+settings and event caps take precedence over New Relic server-side settings.
+Monitor account-wide ingest across all deployments against the shared
 100 GB/month free tier, and unset the key and restart this app if needed.
 
 ## MCP
