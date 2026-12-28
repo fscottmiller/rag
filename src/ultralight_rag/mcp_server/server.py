@@ -11,6 +11,7 @@ from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent
 from pydantic import Field
 
+from ..apm import initialize_apm
 from ..auth import AuthenticationError, AuthorizationError, Authorizer
 from ..pipeline.embeddings import EmbeddingProviderError, EmbeddingProviderUnavailableError
 from ..service import MAX_QUERY_LENGTH, RAGService
@@ -230,6 +231,9 @@ def __getattr__(name: str) -> Any:
 
 
 if __name__ == "__main__":
+    transport = get_transport()
+    if transport == "streamable-http":
+        initialize_apm()
     # get_transport() validates its result against _ALLOWED_TRANSPORTS at
     # runtime (raising ValueError otherwise), but its declared return type is
     # plain `str`, not the `Literal["stdio", "sse", "streamable-http"]`
@@ -237,4 +241,4 @@ if __name__ == "__main__":
     # Narrowing the return type to a Literal would require duplicating
     # _ALLOWED_TRANSPORTS as a Literal alias for no behavioral benefit;
     # pre-existing/unrelated to this PR.
-    get_mcp().run(transport=get_transport())  # type: ignore[arg-type]
+    get_mcp().run(transport=transport)  # type: ignore[arg-type]
